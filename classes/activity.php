@@ -190,10 +190,12 @@ class activity {
         $sourcedata = $this->moduleinstance->sourcedata;
 
         // Check if sourcedata is in normalized format (YouTube/Vimeo).
-        if (preg_match('/^(youtube|vimeo):([a-zA-Z0-9_-]+)$/i', $sourcedata, $matches)) {
+        $external = \mod_videolesson\util::parse_external_embed_sourcedata($sourcedata);
+        if ($external) {
             // Handle YouTube/Vimeo videos.
-            $externaltype = strtolower($matches[1]);
-            $externalvideoid = $matches[2];
+            $externaltype = $external['type'];
+            $externalvideoid = $external['id'];
+            $vimeohash = $external['hash'];
             $externalembedurl = null;
             $poster = '';
 
@@ -201,7 +203,7 @@ class activity {
                 $externalembedurl = \mod_videolesson\util::get_youtube_embed_url($externalvideoid, $CFG->wwwroot);
                 $poster = \mod_videolesson\util::get_youtube_thumbnail($externalvideoid);
             } else if ($externaltype === 'vimeo') {
-                $externalembedurl = \mod_videolesson\util::get_vimeo_embed_url($externalvideoid);
+                $externalembedurl = \mod_videolesson\util::get_vimeo_embed_url($externalvideoid, $vimeohash);
             }
 
             return [
@@ -216,6 +218,7 @@ class activity {
                 'external' => true,
                 'externaltype' => $externaltype,
                 'externalvideoid' => $externalvideoid,
+                'vimeohash' => $vimeohash,
                 'externalembedurl' => $externalembedurl,
                 'external_embed' => true,
                 'external_file' => false,
@@ -413,10 +416,7 @@ class activity {
         $requiresyoutube = !empty($videodata['external'])
             && ($videodata['externaltype'] ?? '') === 'youtube'
             && !empty($videodata['externalembedurl']);
-        $requiresvimeo = !empty($videodata['external'])
-            && ($videodata['externaltype'] ?? '') === 'vimeo'
-            && !empty($videodata['externalembedurl']);
-        videolesson_register_player_page_requires($PAGE, $requiresyoutube, $requiresvimeo);
+        videolesson_register_player_page_requires($PAGE, $requiresyoutube);
 
         $params = $this->build_js_params($geoinfo, $videodata, $watchdata, $playerconfig);
         $jsparams = [

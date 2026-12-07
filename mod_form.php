@@ -154,15 +154,16 @@ class mod_videolesson_mod_form extends moodleform_mod {
                 $sourcedata = $mod->sourcedata;
 
                 // Check if sourcedata is in normalized format (e.g., "youtube:VIDEO_ID").
-                if (preg_match('/^(youtube|vimeo):([a-zA-Z0-9_-]+)$/i', $sourcedata, $matches)) {
-                    $externaltype = strtolower($matches[1]);
-                    $externalvideoid = $matches[2];
-
-                    // Reconstruct URL for editing.
-                    if ($externaltype === 'youtube') {
-                        $videourl = 'https://www.youtube.com/watch?v=' . $externalvideoid;
-                    } else if ($externaltype === 'vimeo') {
-                        $videourl = 'https://vimeo.com/' . $externalvideoid;
+                $external = \mod_videolesson\util::parse_external_embed_sourcedata($sourcedata);
+                if ($external) {
+                    // Reconstruct URL for editing. Unlisted Vimeo keeps its privacy hash.
+                    if ($external['type'] === 'youtube') {
+                        $videourl = 'https://www.youtube.com/watch?v=' . $external['id'];
+                    } else if ($external['type'] === 'vimeo') {
+                        $videourl = \mod_videolesson\util::get_vimeo_watch_url(
+                            $external['id'],
+                            $external['hash']
+                        );
                     } else {
                         $videourl = $sourcedata;
                     }
@@ -250,7 +251,9 @@ class mod_videolesson_mod_form extends moodleform_mod {
             get_string('modform:videourl', 'mod_videolesson'),
             ['cols' => '40', 'rows' => '4', 'wrap' => 'virtual']
         );
-        $mform->setType('videourl', PARAM_TEXT);
+        // PARAM_RAW so an iframe embed reaches validation. Vimeo and YouTube are
+        // reduced to a provider id before storage. Other embeds are sanitized on output.
+        $mform->setType('videourl', PARAM_RAW);
 
         $options = [
             0 => get_string('modform:allowseek', 'mod_videolesson'),

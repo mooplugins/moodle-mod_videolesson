@@ -244,6 +244,117 @@ class util {
     }
 
     /**
+     * Read a Vimeo video id and optional unlisted privacy hash from a URL.
+     *
+     * Accepts vimeo.com/ID, vimeo.com/ID/HASH, and player.vimeo.com/video/ID?h=HASH.
+     *
+     * @param string $url Vimeo watch URL, player URL, or iframe src.
+     * @return array{id: string, hash: string}|null
+     */
+    public static function parse_vimeo_reference(string $url): ?array {
+        $url = trim(html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $videoid = self::extract_vimeo_video_id($url);
+        if (!$videoid) {
+            return null;
+        }
+
+        return [
+            'id' => $videoid,
+            'hash' => self::extract_vimeo_privacy_hash($url),
+        ];
+    }
+
+    /**
+     * Privacy hash for an unlisted Vimeo video, or an empty string when absent.
+     *
+     * The query parameter h is explicit. A trailing path segment is the share-link
+     * hash, except known Vimeo page names such as /description.
+     *
+     * @param string $url Vimeo URL.
+     * @return string
+     */
+    public static function extract_vimeo_privacy_hash(string $url): string {
+        $url = trim(html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $parts = parse_url($url);
+        if (!is_array($parts)) {
+            return '';
+        }
+
+        if (!empty($parts['query'])) {
+            $query = [];
+            parse_str($parts['query'], $query);
+            $hash = $query['h'] ?? '';
+            if (is_string($hash) && preg_match('/^[A-Za-z0-9]{4,64}$/', $hash)) {
+                return $hash;
+            }
+        }
+
+        $path = (string) ($parts['path'] ?? '');
+        if (preg_match('#/(?:video/)?\d+/([A-Za-z0-9]{8,64})/?$#', $path, $matches)) {
+            $reserved = [
+                'comments', 'description', 'collections', 'settings', 'staffpicks',
+            ];
+            if (!in_array(strtolower($matches[1]), $reserved, true)) {
+                return $matches[1];
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Stored sourcedata for a Vimeo video.
+     *
+     * Public videos are vimeo:VIDEOID. Unlisted videos keep the privacy hash
+     * as vimeo:VIDEOID:HASH.
+     *
+     * @param string $videoid Numeric Vimeo id.
+     * @param string $hash Privacy hash, or an empty string.
+     * @return string
+     */
+    public static function format_vimeo_sourcedata(string $videoid, string $hash = ''): string {
+        $sourcedata = 'vimeo:' . $videoid;
+        if ($hash !== '') {
+            $sourcedata .= ':' . $hash;
+        }
+        return $sourcedata;
+    }
+
+    /**
+     * Watch URL for a stored Vimeo video, including the privacy hash when present.
+     *
+     * @param string $videoid Numeric Vimeo id.
+     * @param string $hash Privacy hash, or an empty string.
+     * @return string
+     */
+    public static function get_vimeo_watch_url(string $videoid, string $hash = ''): string {
+        $url = 'https://vimeo.com/' . $videoid;
+        if ($hash !== '') {
+            $url .= '/' . $hash;
+        }
+        return $url;
+    }
+
+    /**
+     * Parse stored YouTube or Vimeo sourcedata.
+     *
+     * @param string $sourcedata Value such as youtube:ID, vimeo:ID, or vimeo:ID:HASH.
+     * @return array{type: string, id: string, hash: string}|null
+     */
+    public static function parse_external_embed_sourcedata(string $sourcedata): ?array {
+        if (!preg_match('/^(youtube|vimeo):([A-Za-z0-9_-]+)(?::([A-Za-z0-9]+))?$/i', $sourcedata, $matches)) {
+            return null;
+        }
+
+        $type = strtolower($matches[1]);
+        return [
+            'type' => $type,
+            'id' => $matches[2],
+            'hash' => ($type === 'vimeo') ? ($matches[3] ?? '') : '',
+        ];
+    }
+
+    /**
      * Build a YouTube embed URL for the given video ID.
      *
      * @param string $videoid
@@ -266,11 +377,18 @@ class util {
     /**
      * Build a Vimeo embed URL for the given video ID.
      *
+     * Unlisted videos require the privacy hash as the h parameter.
+     *
      * @param string $videoid
+     * @param string $hash Privacy hash, or an empty string for a public video.
      * @return string
      */
-    public static function get_vimeo_embed_url(string $videoid): string {
-        return 'https://player.vimeo.com/video/' . $videoid;
+    public static function get_vimeo_embed_url(string $videoid, string $hash = ''): string {
+        $url = 'https://player.vimeo.com/video/' . $videoid;
+        if ($hash !== '') {
+            $url .= '?h=' . rawurlencode($hash);
+        }
+        return $url;
     }
 
     /**
@@ -346,7 +464,7 @@ class util {
         // Extract URL from iframe embed code before treating input as a direct URL.
         if (stripos($embedcode, '<iframe') !== false) {
             if (preg_match('/<iframe[^>]+src=["\']([^"\']+)["\']/', $embedcode, $matches)) {
-                return $matches[1];
+                return html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
             }
             return false;
         }
@@ -608,11 +726,11 @@ class util {
 
         // For MOD_VIDEOLESSON_SRC_EXTERNAL, check if sourcedata is in normalized format (YouTube/Vimeo).
         if ($source == MOD_VIDEOLESSON_SRC_EXTERNAL) {
-            // Parse sourcedata as normalized format: "youtube:VIDEO_ID" or "vimeo:VIDEO_ID".
-            if (preg_match('/^(youtube|vimeo):([a-zA-Z0-9_-]+)$/i', $sourcedata, $matches)) {
-                $externaltype = strtolower($matches[1]);
-                $externalvideoid = $matches[2];
-                $normalized = $externaltype . ':' . $externalvideoid;
+            // youtube:VIDEO_ID, vimeo:VIDEO_ID, or vimeo:VIDEO_ID:HASH.
+            // The privacy hash is an access token, so the duration key stays provider:id.
+            $external = self::parse_external_embed_sourcedata($sourcedata);
+            if ($external) {
+                $normalized = $external['type'] . ':' . $external['id'];
                 return md5($normalized);
             }
         }
@@ -981,8 +1099,8 @@ class util {
         if ($source == MOD_VIDEOLESSON_SRC_GALLERY) {
             return $sourcedata; // Contenthash as-is.
         } else if ($source == MOD_VIDEOLESSON_SRC_EXTERNAL) {
-            // Check if sourcedata is in normalized format (e.g., "youtube:VIDEO_ID").
-            if (preg_match('/^(youtube|vimeo):([a-zA-Z0-9_-]+)$/i', $sourcedata, $matches)) {
+            // youtube:VIDEO_ID, vimeo:VIDEO_ID, or vimeo:VIDEO_ID:HASH.
+            if (self::parse_external_embed_sourcedata($sourcedata)) {
                 return $sourcedata; // Return normalized format directly.
             }
             // For direct video URLs or unsupported embeds, hash the URL.
@@ -1024,11 +1142,10 @@ class util {
 
             // For MOD_VIDEOLESSON_SRC_EXTERNAL, check if sourcedata is in normalized format (YouTube/Vimeo).
             if ($source == MOD_VIDEOLESSON_SRC_EXTERNAL) {
-                // Parse sourcedata as normalized format: "youtube:VIDEO_ID" or "vimeo:VIDEO_ID".
-                if (preg_match('/^(youtube|vimeo):([a-zA-Z0-9_-]+)$/i', $sourcedata, $matches)) {
-                    $externaltype = strtolower($matches[1]);
-                    $externalvideoid = $matches[2];
-                    $normalized = $externaltype . ':' . $externalvideoid;
+                // youtube:VIDEO_ID, vimeo:VIDEO_ID, or vimeo:VIDEO_ID:HASH.
+                $external = self::parse_external_embed_sourcedata($sourcedata);
+                if ($external) {
+                    $normalized = $external['type'] . ':' . $external['id'];
                     $sourcehash = md5($normalized);
                 } else {
                     // For direct video URLs or unsupported embeds, use MD5 hash.
