@@ -24,6 +24,7 @@
  */
 
 namespace mod_videolesson\external;
+
 defined('MOODLE_INTERNAL') || die();
 
 require_once($CFG->dirroot . '/mod/videolesson/locallib.php');
@@ -204,11 +205,12 @@ class watchtime extends external_api {
             if ($jsondata['source'] == MOD_VIDEOLESSON_SRC_EXTERNAL) {
                 $sourcedata = $jsondata['sourcedata'];
 
-                // Check if sourcedata is in normalized format (e.g., "youtube:VIDEO_ID").
-                if (preg_match('/^(youtube|vimeo):([a-zA-Z0-9_-]+)$/i', $sourcedata, $matches)) {
-                    // Create a normalized hash: "provider:videoid".
-                    $externaltype = strtolower($matches[1]);
-                    $externalvideoid = $matches[2];
+                // YouTube and Vimeo values are a provider and an id, with an optional privacy hash.
+                $external = \mod_videolesson\util::parse_external_embed_sourcedata($sourcedata);
+                if ($external) {
+                    // Duration identity is the provider id. The Vimeo hash is not part of it.
+                    $externaltype = $external['type'];
+                    $externalvideoid = $external['id'];
                     $normalized = $externaltype . ':' . $externalvideoid;
                     $sourcehash = md5($normalized);
                     $sourceurl = null; // No source URL for normalized format.

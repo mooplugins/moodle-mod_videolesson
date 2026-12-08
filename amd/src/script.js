@@ -30,8 +30,6 @@ import * as Debug from 'mod_videolesson/debug';
 import {
     HLS_INIT_TIMEOUT,
     SEEK_BLOCK_TIMEOUT,
-    VIMEO_API_CHECK_INTERVAL,
-    VIMEO_API_TIMEOUT,
     YOUTUBE_API_TIMEOUT,
 } from 'mod_videolesson/constants';
 
@@ -318,33 +316,23 @@ export const initializePlayer = (params) => {
                                 Debug.log('Vimeo API ready');
                                 resolveAPI();
                             } else {
-                                Debug.log('Waiting for Vimeo API...');
-                                // Check periodically
-                                let checkInterval = setInterval(() => {
-                                    if (window.Vimeo && window.Vimeo.Player) {
-                                        clearInterval(checkInterval);
-                                        checkInterval = null;
+                                Debug.log('Loading Vimeo API...');
+                                // player.js calls anonymous define() when RequireJS is on the page.
+                                // A script tag makes that define mismatch, so window.Vimeo is never
+                                // set and Plyr never builds its controls. Load it as a module instead.
+                                window.require(
+                                    ['https://player.vimeo.com/api/player.js'],
+                                    (Player) => {
+                                        window.Vimeo = window.Vimeo || {};
+                                        window.Vimeo.Player = Player;
                                         Debug.log('Vimeo API ready');
                                         resolveAPI();
+                                    },
+                                    (error) => {
+                                        Debug.error('Vimeo API failed to load', error);
+                                        resolveAPI();
                                     }
-                                }, VIMEO_API_CHECK_INTERVAL);
-                                // Fallback timeout
-                                const timeoutId = setTimeout(() => {
-                                    if (checkInterval) {
-                                        clearInterval(checkInterval);
-                                        checkInterval = null;
-                                    }
-                                    Debug.log('Vimeo API timeout, proceeding anyway');
-                                    resolveAPI();
-                                }, VIMEO_API_TIMEOUT);
-                                // Store references for cleanup
-                                resolveAPI.cleanup = () => {
-                                    if (checkInterval) {
-                                        clearInterval(checkInterval);
-                                        checkInterval = null;
-                                    }
-                                    clearTimeout(timeoutId);
-                                };
+                                );
                             }
                         } else {
                             resolveAPI();

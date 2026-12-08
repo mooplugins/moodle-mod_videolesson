@@ -2,6 +2,21 @@
 
 All notable changes to the Video Lesson Activity plugin are documented here.
 
+## 1.0.6 - 2026-12-07
+
+### Fixed
+
+- Unlisted Vimeo videos keep their privacy hash. The Vimeo player API is
+  loaded through Moodle's module loader, so Plyr can build its controls.
+  Share links, player links with `?h=`, and Vimeo embed code are accepted.
+- The activity settings form shows the saved seeking behavior. Allow seeking
+  and disable-forward-allow-rewind no longer reopen as Disable seeking. When
+  completion is at or above the site threshold, Allow seeking is still saved
+  as Disable seeking and the automatic-disable notice is shown.
+- PHP files match the current Moodle plugin CI code style: a blank line after
+  the file header, namespace, or use block, and comments that no longer sit
+  on an if line or look like commented-out code.
+
 ## 1.0.5 - 2026-11-11
 
 ### Added

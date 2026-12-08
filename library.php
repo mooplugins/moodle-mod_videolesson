@@ -23,7 +23,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-
 use mod_videolesson\local\services\video_list_service;
 use mod_videolesson\library\action_router;
 

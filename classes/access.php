@@ -24,6 +24,7 @@
  */
 
 namespace mod_videolesson;
+
 /**
  * This class handles the access control logic for the Video Lesson plugin in Moodle.
  * It checks the status of the license and configuration, determining whether users

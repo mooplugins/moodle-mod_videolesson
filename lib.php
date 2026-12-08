@@ -134,9 +134,12 @@ function videolesson_preparedata($data) {
                     break;
 
                 case 'vimeo':
-                    $videoid = \mod_videolesson\util::extract_vimeo_video_id($url);
-                    if ($videoid) {
-                        $data->sourcedata = 'vimeo:' . $videoid;
+                    $vimeo = \mod_videolesson\util::parse_vimeo_reference($url);
+                    if ($vimeo) {
+                        $data->sourcedata = \mod_videolesson\util::format_vimeo_sourcedata(
+                            $vimeo['id'],
+                            $vimeo['hash']
+                        );
                     } else {
                         throw new \moodle_exception('error:invalidvimeourl', 'mod_videolesson');
                     }

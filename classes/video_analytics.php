@@ -69,7 +69,7 @@ class video_analytics extends analytics_base {
             $this->contenthash = $contenthash;
         } else {
             // Fallback: try to detect if it's normalized embed format or hash it.
-            if (preg_match('/^(youtube|vimeo):([a-zA-Z0-9_-]+)$/i', $contenthash)) {
+            if (\mod_videolesson\util::parse_external_embed_sourcedata($contenthash)) {
                 // Already normalized embed format.
                 $this->contenthash = $contenthash;
             } else {

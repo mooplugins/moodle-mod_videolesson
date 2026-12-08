@@ -84,12 +84,10 @@ function videolesson_player_scripts() {
  *
  * @param \moodle_page $page Current page.
  * @param bool $requiresyoutube Whether to load the YouTube iframe API script.
- * @param bool $requiresvimeo Whether to load the Vimeo player API script.
  */
 function videolesson_register_player_page_requires(
     \moodle_page $page,
-    bool $requiresyoutube = false,
-    bool $requiresvimeo = false
+    bool $requiresyoutube = false
 ): void {
     $assets = videolesson_player_scripts();
     foreach ($assets['cssfiles'] as $url) {
@@ -100,8 +98,5 @@ function videolesson_register_player_page_requires(
     }
     if ($requiresyoutube) {
         $page->requires->js(new \moodle_url('https://www.youtube.com/iframe_api'));
-    }
-    if ($requiresvimeo) {
-        $page->requires->js(new \moodle_url('https://player.vimeo.com/api/player.js'));
     }
 }

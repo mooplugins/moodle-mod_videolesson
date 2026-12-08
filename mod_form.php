@@ -154,15 +154,16 @@ class mod_videolesson_mod_form extends moodleform_mod {
                 $sourcedata = $mod->sourcedata;
 
                 // Check if sourcedata is in normalized format (e.g., "youtube:VIDEO_ID").
-                if (preg_match('/^(youtube|vimeo):([a-zA-Z0-9_-]+)$/i', $sourcedata, $matches)) {
-                    $externaltype = strtolower($matches[1]);
-                    $externalvideoid = $matches[2];
-
-                    // Reconstruct URL for editing.
-                    if ($externaltype === 'youtube') {
-                        $videourl = 'https://www.youtube.com/watch?v=' . $externalvideoid;
-                    } else if ($externaltype === 'vimeo') {
-                        $videourl = 'https://vimeo.com/' . $externalvideoid;
+                $external = \mod_videolesson\util::parse_external_embed_sourcedata($sourcedata);
+                if ($external) {
+                    // Reconstruct URL for editing. Unlisted Vimeo keeps its privacy hash.
+                    if ($external['type'] === 'youtube') {
+                        $videourl = 'https://www.youtube.com/watch?v=' . $external['id'];
+                    } else if ($external['type'] === 'vimeo') {
+                        $videourl = \mod_videolesson\util::get_vimeo_watch_url(
+                            $external['id'],
+                            $external['hash']
+                        );
                     } else {
                         $videourl = $sourcedata;
                     }
@@ -250,7 +251,9 @@ class mod_videolesson_mod_form extends moodleform_mod {
             get_string('modform:videourl', 'mod_videolesson'),
             ['cols' => '40', 'rows' => '4', 'wrap' => 'virtual']
         );
-        $mform->setType('videourl', PARAM_TEXT);
+        // PARAM_RAW so an iframe embed reaches validation. Vimeo and YouTube are
+        // reduced to a provider id before storage. Other embeds are sanitized on output.
+        $mform->setType('videourl', PARAM_RAW);
 
         $options = [
             0 => get_string('modform:allowseek', 'mod_videolesson'),
@@ -348,21 +351,34 @@ class mod_videolesson_mod_form extends moodleform_mod {
 
         $defaultvalues['completionprogressenabled'] = $defaultvalues['completionprogress'] !== null;
 
-        // Enforce disable seek threshold for existing activities.
+        $savedseek = null;
+        if (!empty($defaultvalues['options'])) {
+            $stored = json_decode($defaultvalues['options']);
+            if (is_object($stored) && isset($stored->player->seek)) {
+                $savedseek = (int)$stored->player->seek;
+                $defaultvalues['disableseek'] = $savedseek;
+            }
+        }
+
         $threshold = get_config('mod_videolesson', 'completionprogress_force_disable_seek_threshold');
         $threshold = $threshold ? (int)$threshold : 0;
         $overrideseek = get_config('mod_videolesson', 'overrideseekbehavior');
-
-        // Only enforce if threshold is enabled, no global override, and completion is set.
-        if ($threshold > 0 && $overrideseek == 0 && !empty($defaultvalues['completionprogress'])) {
+        if ($savedseek === null && $threshold > 0 && $overrideseek == 0 && !empty($defaultvalues['completionprogress'])) {
             $completionprogress = (int)$defaultvalues['completionprogress'];
             if ($completionprogress >= $threshold) {
-                // Force disable seek if not already disabled.
-                if (empty($defaultvalues['disableseek']) || $defaultvalues['disableseek'] == 0) {
-                    $defaultvalues['disableseek'] = 1; // Force disable seek.
-                }
+                $defaultvalues['disableseek'] = 1;
             }
         }
+    }
+
+    /**
+     * Adjust submitted data before it is saved.
+     *
+     * @param stdClass $data Submitted form data.
+     */
+    public function data_postprocessing($data) {
+        // Persist the threshold override. validation() only sees a copy of the submission.
+        $this->apply_seek_threshold($data, false);
     }
 
     /**
@@ -473,33 +489,103 @@ class mod_videolesson_mod_form extends moodleform_mod {
         }
 
         // Enforce disable seek threshold when completion percentage meets threshold.
-        $threshold = get_config('mod_videolesson', 'completionprogress_force_disable_seek_threshold');
-        $threshold = $threshold ? (int)$threshold : 0;
-        $overrideseek = get_config('mod_videolesson', 'overrideseekbehavior');
-
-        // Only enforce if threshold is enabled, no global override, and completion is enabled.
-        if ($threshold > 0 && $overrideseek == 0) {
-            $suffix = $this->get_suffix();
-            $completionenabled = !empty($data['completionprogressenabled' . $suffix]);
-
-            if ($completionenabled) {
-                $completionprogress = (int)($data['completionprogress' . $suffix] ?? 0);
-
-                if ($completionprogress >= $threshold) {
-                    // Force disable seek if not already disabled.
-                    if (empty($data['disableseek']) || $data['disableseek'] == 0) {
-                        $data['disableseek'] = 1; // Force disable seek.
-                        // Add notification explaining the auto-enforcement.
-                        \core\notification::add(
-                            get_string('modform:completion:seek_auto_enforced', 'mod_videolesson', $threshold),
-                            \core\output\notification::NOTIFY_INFO
-                        );
-                    }
-                }
-            }
-        }
+        $this->apply_seek_threshold($data, true);
 
         return $errors;
+    }
+
+    /**
+     * Replace Allow seeking with Disable seeking when completion meets the site threshold.
+     *
+     * Rewind and an already disabled choice are left as saved. The notice is shown
+     * only from validation so a successful save does not announce it twice.
+     *
+     * @param array|stdClass $data Submitted values.
+     * @param bool $notify Whether to show the automatic-disable notice.
+     */
+    protected function apply_seek_threshold(&$data, bool $notify): void {
+        $threshold = get_config('mod_videolesson', 'completionprogress_force_disable_seek_threshold');
+        $threshold = $threshold ? (int) $threshold : 0;
+        $overrideseek = get_config('mod_videolesson', 'overrideseekbehavior');
+        if ($threshold <= 0 || $overrideseek != 0 || !$this->form_value_isset($data, 'disableseek')) {
+            return;
+        }
+
+        $suffix = $this->get_suffix();
+        $enabled = $this->form_value($data, 'completionprogressenabled' . $suffix);
+        if ($enabled === null && $suffix !== '') {
+            $enabled = $this->form_value($data, 'completionprogressenabled');
+        }
+        if (empty($enabled)) {
+            return;
+        }
+
+        $progress = $this->form_value($data, 'completionprogress' . $suffix);
+        if ($progress === null) {
+            $progress = $this->form_value($data, 'completionprogress');
+        }
+        if ((int) $progress < $threshold) {
+            return;
+        }
+
+        // Allow seeking is 0. Disable (1) and rewind (2) stay as chosen.
+        if (!empty($this->form_value($data, 'disableseek'))) {
+            return;
+        }
+
+        $this->form_value_set($data, 'disableseek', 1);
+        if ($this->_form && $this->_form->elementExists('disableseek')) {
+            $this->_form->getElement('disableseek')->setValue(1);
+        }
+        if ($notify) {
+            \core\notification::add(
+                get_string('modform:completion:seek_auto_enforced', 'mod_videolesson', $threshold),
+                \core\output\notification::NOTIFY_INFO
+            );
+        }
+    }
+
+    /**
+     * Read one submitted field from either the validation array or the save object.
+     *
+     * @param array|stdClass $data Submitted values.
+     * @param string $name Field name.
+     * @return mixed|null
+     */
+    private function form_value($data, string $name) {
+        if (is_object($data)) {
+            return property_exists($data, $name) ? $data->{$name} : null;
+        }
+        return array_key_exists($name, $data) ? $data[$name] : null;
+    }
+
+    /**
+     * Whether a submitted field is present.
+     *
+     * @param array|stdClass $data Submitted values.
+     * @param string $name Field name.
+     * @return bool
+     */
+    private function form_value_isset($data, string $name): bool {
+        if (is_object($data)) {
+            return property_exists($data, $name);
+        }
+        return array_key_exists($name, $data);
+    }
+
+    /**
+     * Write one submitted field on either the validation array or the save object.
+     *
+     * @param array|stdClass $data Submitted values.
+     * @param string $name Field name.
+     * @param mixed $value New value.
+     */
+    private function form_value_set(&$data, string $name, $value): void {
+        if (is_object($data)) {
+            $data->{$name} = $value;
+            return;
+        }
+        $data[$name] = $value;
     }
 
     /**
