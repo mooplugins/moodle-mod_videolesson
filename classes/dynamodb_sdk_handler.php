@@ -27,6 +27,7 @@ namespace mod_videolesson;
 
 use Aws\DynamoDb\DynamoDbClient;
 use Aws\DynamoDb\Exception\DynamoDbException;
+
 /**
  * DynamoDB SDK handler class.
  *

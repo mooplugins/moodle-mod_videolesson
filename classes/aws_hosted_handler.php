@@ -213,8 +213,8 @@ class aws_hosted_handler {
             throw new \Exception('cURL Error: ' . ($curl->error ?: 'Unknown error'));
         }
 
-        // Check for HTTP response status.
-        if ($httpcode !== 204) { // 204 No Content is expected for successful DELETE.
+        // 204 No Content is expected for a successful delete.
+        if ($httpcode !== 204) {
             // Optionally parse XML if S3 sends back an error message as XML.
             if (!empty($response) && stripos($response, '<?xml') !== false) {
                 $xml = simplexml_load_string($response);

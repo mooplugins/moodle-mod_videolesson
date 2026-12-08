@@ -29,6 +29,7 @@ use Aws\AwsClient;
 use Aws\S3\Exception\S3Exception;
 use Aws\S3\S3Client;
 use core\aws\aws_helper;
+
 /**
  * AWS S3 class
  *

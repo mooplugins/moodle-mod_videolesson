@@ -29,6 +29,7 @@ use Aws\S3\Exception\S3Exception;
 use mod_videolesson\logs as videolesson_logs;
 use mod_videolesson\local\services\subtitle_service;
 use mod_videolesson\local\services\conversion_status_service;
+
 /**
  * Conversion class
  *

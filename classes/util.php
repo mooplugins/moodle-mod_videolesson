@@ -726,7 +726,7 @@ class util {
 
         // For MOD_VIDEOLESSON_SRC_EXTERNAL, check if sourcedata is in normalized format (YouTube/Vimeo).
         if ($source == MOD_VIDEOLESSON_SRC_EXTERNAL) {
-            // youtube:VIDEO_ID, vimeo:VIDEO_ID, or vimeo:VIDEO_ID:HASH.
+            // YouTube and Vimeo values are a provider and an id, with an optional privacy hash.
             // The privacy hash is an access token, so the duration key stays provider:id.
             $external = self::parse_external_embed_sourcedata($sourcedata);
             if ($external) {
@@ -1099,7 +1099,7 @@ class util {
         if ($source == MOD_VIDEOLESSON_SRC_GALLERY) {
             return $sourcedata; // Contenthash as-is.
         } else if ($source == MOD_VIDEOLESSON_SRC_EXTERNAL) {
-            // youtube:VIDEO_ID, vimeo:VIDEO_ID, or vimeo:VIDEO_ID:HASH.
+            // YouTube and Vimeo values are a provider and an id, with an optional privacy hash.
             if (self::parse_external_embed_sourcedata($sourcedata)) {
                 return $sourcedata; // Return normalized format directly.
             }
@@ -1142,7 +1142,7 @@ class util {
 
             // For MOD_VIDEOLESSON_SRC_EXTERNAL, check if sourcedata is in normalized format (YouTube/Vimeo).
             if ($source == MOD_VIDEOLESSON_SRC_EXTERNAL) {
-                // youtube:VIDEO_ID, vimeo:VIDEO_ID, or vimeo:VIDEO_ID:HASH.
+                // YouTube and Vimeo values are a provider and an id, with an optional privacy hash.
                 $external = self::parse_external_embed_sourcedata($sourcedata);
                 if ($external) {
                     $normalized = $external['type'] . ':' . $external['id'];

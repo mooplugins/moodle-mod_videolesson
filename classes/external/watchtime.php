@@ -24,6 +24,7 @@
  */
 
 namespace mod_videolesson\external;
+
 defined('MOODLE_INTERNAL') || die();
 
 require_once($CFG->dirroot . '/mod/videolesson/locallib.php');
@@ -204,7 +205,7 @@ class watchtime extends external_api {
             if ($jsondata['source'] == MOD_VIDEOLESSON_SRC_EXTERNAL) {
                 $sourcedata = $jsondata['sourcedata'];
 
-                // youtube:VIDEO_ID, vimeo:VIDEO_ID, or vimeo:VIDEO_ID:HASH.
+                // YouTube and Vimeo values are a provider and an id, with an optional privacy hash.
                 $external = \mod_videolesson\util::parse_external_embed_sourcedata($sourcedata);
                 if ($external) {
                     // Duration identity is the provider id. The Vimeo hash is not part of it.

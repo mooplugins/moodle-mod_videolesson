@@ -178,7 +178,8 @@ class ffprobe {
             $exit = true;
         }
 
-        if ($rawresults) { // We got a result, check it for sanity.
+        // We got a result, so check it for sanity.
+        if ($rawresults) {
             $resultobject = json_decode($rawresults);
             if ($resultobject == []) {
                 // FFprobe must have errored and returned empty JSON.

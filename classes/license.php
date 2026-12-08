@@ -24,6 +24,7 @@
  */
 
 namespace mod_videolesson;
+
 defined('MOODLE_INTERNAL') || die();
 require_once("$CFG->libdir/filelib.php");
 /**
