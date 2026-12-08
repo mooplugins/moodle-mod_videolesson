@@ -99,7 +99,4 @@ function videolesson_register_player_page_requires(
     if ($requiresyoutube) {
         $page->requires->js(new \moodle_url('https://www.youtube.com/iframe_api'));
     }
-    // The Vimeo player API is loaded by the player module through RequireJS.
-    // A script tag calls anonymous define() and RequireJS throws, so Plyr
-    // never receives window.Vimeo.Player and never builds its controls.
 }
