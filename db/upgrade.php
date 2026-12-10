@@ -68,5 +68,15 @@ function xmldb_videolesson_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026110301, 'videolesson');
     }
 
+    if ($oldversion < 2026121000) {
+        $table = new xmldb_table('videolesson_conv');
+        $field = new xmldb_field('messages', XMLDB_TYPE_TEXT, null, null, null, null, null, 'timecompleted');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_mod_savepoint(true, 2026121000, 'videolesson');
+    }
+
     return true;
 }

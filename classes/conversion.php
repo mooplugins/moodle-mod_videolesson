@@ -94,6 +94,114 @@ class conversion {
     private const FILE_NOT_FOUND = 3;
 
     /**
+     * Key for an upload failure inside videolesson_conv.messages.
+     */
+    public const MESSAGE_UPLOAD = 'upload';
+
+    /** @var string Upload failed because the hosted license is not valid. */
+    public const ERROR_LICENSE_INVALID = 'license_invalid';
+
+    /** @var string Upload failed because self-managed AWS config is missing. */
+    public const ERROR_CONFIG_MISSING = 'config_missing';
+
+    /** @var string Upload failed and no more specific code was available. */
+    public const ERROR_PUT_FAILED = 'put_failed';
+
+    /** @var string Upload failed for an unrecognized reason. */
+    public const ERROR_UNKNOWN = 'unknown_error';
+
+    /**
+     * Set one note on a conversion record without replacing the other notes.
+     *
+     * The messages column is a JSON object of short notes keyed by cause.
+     * An empty value removes that key. Other keys are kept. The column is null when no keys remain.
+     *
+     * @param \stdClass $record Conversion record. The messages property is updated in place.
+     * @param string $key Note key, such as self::MESSAGE_UPLOAD.
+     * @param string $value Raw note. Stored redacted, or removed when empty.
+     * @return void
+     */
+    public static function set_message(\stdClass $record, string $key, string $value): void {
+        if (!self::is_message_key($key)) {
+            return;
+        }
+
+        $messages = self::decode_message($record->messages ?? null);
+        $value = videolesson_logs::redact_error_message($value);
+        if ($value === '') {
+            unset($messages[$key]);
+        } else {
+            $messages[$key] = $value;
+        }
+        $record->messages = $messages ? json_encode($messages) : null;
+    }
+
+    /**
+     * Remove one note from a conversion record.
+     *
+     * Other keys are left in place. The column is null when no keys remain.
+     *
+     * @param \stdClass $record Conversion record. The messages property is updated in place.
+     * @param string $key Note key to remove.
+     * @return void
+     */
+    public static function clear_message(\stdClass $record, string $key): void {
+        $messages = self::decode_message($record->messages ?? null);
+        unset($messages[$key]);
+        $record->messages = $messages ? json_encode($messages) : null;
+    }
+
+    /**
+     * Read one note from a conversion record.
+     *
+     * @param \stdClass $record Conversion record.
+     * @param string $key Note key, such as self::MESSAGE_UPLOAD.
+     * @return string|null Stored note, or null when that key is absent.
+     */
+    public static function get_message(\stdClass $record, string $key): ?string {
+        $messages = self::decode_message($record->messages ?? null);
+        return $messages[$key] ?? null;
+    }
+
+    /**
+     * Read the messages column as a map of note key to text.
+     *
+     * A plain string stored before the JSON shape is kept as the upload note.
+     *
+     * @param mixed $raw Stored messages value.
+     * @return array<string, string>
+     */
+    private static function decode_message($raw): array {
+        if (!is_string($raw) || $raw === '') {
+            return [];
+        }
+
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            return [self::MESSAGE_UPLOAD => $raw];
+        }
+
+        $messages = [];
+        foreach ($decoded as $key => $value) {
+            if (!is_string($key) || !self::is_message_key($key) || !is_string($value) || $value === '') {
+                continue;
+            }
+            $messages[$key] = $value;
+        }
+        return $messages;
+    }
+
+    /**
+     * Whether a note key is safe to store.
+     *
+     * @param string $key Note key.
+     * @return bool
+     */
+    private static function is_message_key(string $key): bool {
+        return (bool) preg_match('/^[a-z][a-z0-9_]{0,40}$/', $key);
+    }
+
+    /**
      * Create the Video aws conversion record.
      * These records will be processed by a scheduled task.
      *

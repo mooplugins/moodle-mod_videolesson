@@ -2,6 +2,23 @@
 
 All notable changes to the Video Lesson Activity plugin are documented here.
 
+## 1.0.7 - 2026-12-10
+
+### Added
+
+- A failed upload keeps a short reason on the conversion record after the
+  task log is removed. Retry or a later successful upload clears only that
+  reason.
+- The library list and card view show that reason when you hover the icon
+  next to an upload-failed status.
+
+### Fixed
+
+- Uploading a file that is already in the library, but did not finish
+  uploading, shows a notice to use Retry instead of saying it was added to
+  the queue. The notice names the file and its library title.
+- Retry no longer fails because the session key was missing.
+
 ## 1.0.6 - 2026-12-07
 
 ### Fixed

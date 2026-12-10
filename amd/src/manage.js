@@ -33,6 +33,7 @@ import {init as initFolders, ensureFolderTreeData, ensureBbbFolderTreeData, load
 import 'core/inplace_editable';
 import * as Toast from 'core/toast';
 import * as Debug from 'mod_videolesson/debug';
+import Tooltip from 'theme_boost/bootstrap/tooltip';
 
 let currentFolder = 0;
 let currentSearch = '';
@@ -321,6 +322,7 @@ const loadVideos = async ({folderId = currentFolder, search = currentSearch,
         initLibraryView();
         setupBulkActions();
         initTableSorting();
+        initUploadErrorTooltips(tableContainer);
         if (pushState) {
             updateHistory(replaceState);
         }
@@ -330,6 +332,27 @@ const loadVideos = async ({folderId = currentFolder, search = currentSearch,
         hideTableSpinner();
         isLoading = false;
     }
+};
+
+/**
+ * Show upload-error icons that were added with the library table.
+ *
+ * The list sits in a scrolling container, so the tooltip is attached to the page.
+ *
+ * @param {HTMLElement} root
+ */
+const initUploadErrorTooltips = (root) => {
+    root.querySelectorAll('.videolesson-upload-error').forEach((node) => {
+        if (node.dataset.tooltipBound === '1') {
+            return;
+        }
+        node.dataset.tooltipBound = '1';
+        new Tooltip(node, {
+            container: 'body',
+            placement: node.getAttribute('data-placement') || 'left',
+            trigger: 'hover focus',
+        });
+    });
 };
 
 /**

@@ -30,7 +30,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_videolesson';
-$plugin->release = '1.0.6';
-$plugin->version = 2026120700;
+$plugin->release = '1.0.7';
+$plugin->version = 2026121000;
 $plugin->requires = 2024042212;
 $plugin->maturity = MATURITY_STABLE;

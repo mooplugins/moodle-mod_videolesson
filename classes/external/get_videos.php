@@ -66,6 +66,12 @@ class get_videos extends external_api {
                     'folderid' => new external_value(PARAM_TEXT, 'Folder identifier', VALUE_DEFAULT, null),
                     'status' => new external_value(PARAM_TEXT, 'Combined status (uploaded + transcoder)'),
                     'statusbadge' => new external_value(PARAM_ALPHANUMEXT, 'Status badge class', VALUE_DEFAULT, ''),
+                    'uploaderrormessage' => new external_value(
+                        PARAM_TEXT,
+                        'Upload error explanation shown beside a failed upload',
+                        VALUE_DEFAULT,
+                        ''
+                    ),
                     'instances' => new external_value(PARAM_INT, 'Instances'),
                     'instancesurl' => new external_value(PARAM_URL, 'Instances URL (if instances > 0)', VALUE_OPTIONAL),
                     'size' => new external_value(PARAM_TEXT, 'Converted size'),
