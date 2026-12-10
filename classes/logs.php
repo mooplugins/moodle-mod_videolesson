@@ -133,6 +133,16 @@ class logs extends persistent {
     }
 
     /**
+     * Redact and truncate an error message for storage.
+     *
+     * @param string $value Raw error message.
+     * @return string
+     */
+    public static function redact_error_message(string $value): string {
+        return self::sanitize_diagnostic_value($value, true);
+    }
+
+    /**
      * Redact credential-like substrings and optionally truncate.
      *
      * @param string $value Raw value.

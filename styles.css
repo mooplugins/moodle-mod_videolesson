@@ -1063,8 +1063,29 @@
     left: 0.65rem;
     bottom: 0.65rem;
     z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
     max-width: calc(100% - 6rem);
     pointer-events: none;
+}
+
+.videolesson-card-status .videolesson-upload-error {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.92);
+    line-height: 1;
+}
+
+.videolesson-card-status .videolesson-upload-error .icon {
+    margin: 0;
+    font-size: 0.95rem;
 }
 
 .videolesson-card-duration {

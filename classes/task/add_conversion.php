@@ -65,8 +65,9 @@ class add_conversion extends \core\task\adhoc_task {
 
         $access = new \mod_videolesson\access();
         if ($access->restrict()) {
-            $this->markfailed($conversion, $file);
-            mtrace('mod_videolesson: No valid hosted license or no missing config');
+            $code = $access->is_hosted() ? $conversion::ERROR_LICENSE_INVALID : $conversion::ERROR_CONFIG_MISSING;
+            $this->markfailed($conversion, $file, $code);
+            mtrace('mod_videolesson: ' . $code);
             return;
         }
         mtrace('Add file to aws for conversion...');
@@ -76,11 +77,11 @@ class add_conversion extends \core\task\adhoc_task {
 
         mtrace('Checking bucket for object...');
         $awsoutput = new \mod_videolesson\aws_handler('output');
-
         $canupload = $awsoutput->canupload();
         if (!$canupload['can_upload']) {
-            $this->markfailed($conversion, $file);
-            mtrace('mod_videolesson: ' . get_string('canupload:' . $canupload['code'], 'mod_videolesson'));
+            $code = $canupload['code'] ?? $conversion::ERROR_UNKNOWN;
+            $this->markfailed($conversion, $file, $code);
+            mtrace('mod_videolesson: ' . $code);
             return;
         }
 
@@ -119,8 +120,9 @@ class add_conversion extends \core\task\adhoc_task {
                 mtrace('File uploaded!');
                 $uploaded = true;
             } else {
-                $this->markfailed($conversion, $file);
-                mtrace('Upload failed!' . $put['error_message']);
+                $this->markfailed($conversion, $file, $conversion::ERROR_PUT_FAILED);
+                $detail = $put['error_message'] ?? '';
+                mtrace('mod_videolesson: ' . $conversion::ERROR_PUT_FAILED . ($detail !== '' ? ' ' . $detail : ''));
             }
         }
 
@@ -128,21 +130,29 @@ class add_conversion extends \core\task\adhoc_task {
             $conversionrecord->uploaded = $conversion::CONVERSION_FINISHED;
             $conversionrecord->status = $conversion::CONVERSION_IN_PROGRESS;
             $conversionrecord->transcoder_status = $conversion::CONVERSION_IN_PROGRESS;
+            $conversion::clear_message($conversionrecord, $conversion::MESSAGE_UPLOAD);
             $DB->update_record('videolesson_conv', $conversionrecord);
             $file->delete();
         }
     }
 
     /**
-     * Mark the conversion as failed
+     * Mark the conversion as failed and store an error code.
+     *
      * @param \mod_videolesson\conversion $classconversion The conversion class
      * @param \stored_file $file The file object
+     * @param string $code Error code for the upload failure
      * @return void
      */
-    private function markfailed($classconversion, $file) {
+    private function markfailed($classconversion, $file, string $code) {
         global $DB;
         $conversionrecord = $DB->get_record('videolesson_conv', ['contenthash' => $file->get_contenthash()]);
+        if (!$conversionrecord) {
+            return;
+        }
+
         $conversionrecord->uploaded = $classconversion::CONVERSION_UPLOAD_ERROR;
+        $classconversion::set_message($conversionrecord, $classconversion::MESSAGE_UPLOAD, $code);
         $DB->update_record('videolesson_conv', $conversionrecord);
     }
 }

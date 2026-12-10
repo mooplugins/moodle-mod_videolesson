@@ -106,7 +106,7 @@ class video_list_service {
         $offset = $page * $perpage;
 
         $fields = "c.id, c.name, c.contenthash, c.uploaded, c.status, c.transcoder_status,
-                   c.mediaconvert, c.hasmp4, c.bucket_size, c.timecreated,
+                   c.mediaconvert, c.hasmp4, c.bucket_size, c.timecreated, MAX(c.messages) AS messages,
                    d.duration, d.size AS sourcesize,
                    COUNT(DISTINCT v.id) AS instances,
                    fi.folderid, fi.sortorder,
@@ -372,7 +372,7 @@ class video_list_service {
 
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED);
         $fields = "c.id, c.name, c.contenthash, c.uploaded, c.status, c.transcoder_status,
-                   c.mediaconvert, c.hasmp4, c.bucket_size, c.timecreated,
+                   c.mediaconvert, c.hasmp4, c.bucket_size, c.timecreated, MAX(c.messages) AS messages,
                    d.duration, d.size AS sourcesize,
                    COUNT(DISTINCT v.id) AS instances,
                    fi.folderid, fi.sortorder,
@@ -658,12 +658,16 @@ class video_list_service {
         // Logic: pending -> uploaded -> transcoder status.
         $status = '';
         $statusbadge = '';
+        $uploaderrormessage = '';
 
         if ($record->uploaded != $conversion::CONVERSION_FINISHED) {
             // Not uploaded yet - show pending.
             $status = get_string('upload:status:' . $record->uploaded, 'mod_videolesson');
             if ($record->uploaded == $conversion::CONVERSION_UPLOAD_ERROR || $record->uploaded == 500) {
                 $statusbadge = 'danger';
+                $uploaderrormessage = self::upload_error_text(
+                    $conversion::get_message($record, $conversion::MESSAGE_UPLOAD)
+                );
             } else {
                 $statusbadge = 'warning';
             }
@@ -716,6 +720,7 @@ class video_list_service {
         $retryurl = new moodle_url('/mod/videolesson/library.php', [
             'action' => 'retry',
             'contenthash' => $record->contenthash,
+            'sesskey' => sesskey(),
         ]);
 
         $instancesurl = null;
@@ -746,6 +751,7 @@ class video_list_service {
             'folderid' => $record->folderid ? (int)$record->folderid : null,
             'status' => $status,
             'statusbadge' => $statusbadge,
+            'uploaderrormessage' => $uploaderrormessage,
             'instances' => (int)$record->instances,
             'instancesurl' => $instancesurl ? $instancesurl->out(false) : null,
             'size' => util::formatbytes($record->bucket_size ?? 0),
@@ -809,5 +815,23 @@ class video_list_service {
         }
 
         return [$join, $condition, $params];
+    }
+
+    /**
+     * Plain-language text for a stored upload error code.
+     *
+     * @param string|null $code Stored upload note.
+     * @return string
+     */
+    private static function upload_error_text(?string $code): string {
+        $code = (string) $code;
+        $manager = get_string_manager();
+        if ($code !== '' && $manager->string_exists('error:uploadcode:' . $code, 'mod_videolesson')) {
+            return get_string('error:uploadcode:' . $code, 'mod_videolesson');
+        }
+        if ($code !== '' && $manager->string_exists('canupload:' . $code, 'mod_videolesson')) {
+            return get_string('canupload:' . $code, 'mod_videolesson');
+        }
+        return get_string('upload:status:503', 'mod_videolesson');
     }
 }

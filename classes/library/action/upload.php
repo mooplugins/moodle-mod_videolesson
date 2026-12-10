@@ -133,6 +133,7 @@ class upload extends base {
 
         $exists = [];
         $added = [];
+        $retry = [];
         $selectedfoldervalue = $data->targetfolder ?? 'uncategorized';
         $selectedfolderid = null;
         if ($selectedfoldervalue !== 'uncategorized' && $selectedfoldervalue !== '') {
@@ -161,27 +162,45 @@ class upload extends base {
                         'data-videolesson-contenthash' => $file->get_contenthash(),
                     ];
                     $exists[] = \html_writer::link('#videolesson-src=' . $src, $file->get_filename(), $attr);
-                } else {
-                    $opts = [];
-                    if (!empty($data->subtitle)) {
-                        // Temp. we will add more opts in future like what languages but for now just a flag.
-                        // Default langs will be used.
-                        $opts['subtitle'] = 1;
-                    }
-                    videolesson_maybe_addfiletosources($file, $opts);
-                    if (isset($selectedfoldervalue)) {
-                        $conversion = $DB->get_record(
-                            'videolesson_conv',
-                            ['contenthash' => $file->get_contenthash()],
-                            'id',
-                            IGNORE_MISSING
-                        );
-                        if ($conversion) {
-                            \mod_videolesson\folder_manager::move_video((int)$conversion->id, $selectedfolderid);
-                        }
-                    }
-                    $added[] = $file->get_filename();
+                    continue;
                 }
+
+                $conversion = $DB->get_record(
+                    'videolesson_conv',
+                    ['contenthash' => $file->get_contenthash()],
+                    '*',
+                    IGNORE_MISSING
+                );
+                if ($conversion && (int)$conversion->uploaded === \mod_videolesson\conversion::CONVERSION_UPLOAD_ERROR) {
+                    $retry[] = get_string('manage:upload:video:retry:libraryname', 'mod_videolesson', [
+                        'filename' => $file->get_filename(),
+                        'libraryname' => $conversion->name,
+                    ]);
+                    continue;
+                }
+                if ($conversion) {
+                    continue;
+                }
+
+                $opts = [];
+                if (!empty($data->subtitle)) {
+                    // Temp. we will add more opts in future like what languages but for now just a flag.
+                    // Default langs will be used.
+                    $opts['subtitle'] = 1;
+                }
+                videolesson_maybe_addfiletosources($file, $opts);
+                if (isset($selectedfoldervalue)) {
+                    $conversion = $DB->get_record(
+                        'videolesson_conv',
+                        ['contenthash' => $file->get_contenthash()],
+                        'id',
+                        IGNORE_MISSING
+                    );
+                    if ($conversion) {
+                        \mod_videolesson\folder_manager::move_video((int)$conversion->id, $selectedfolderid);
+                    }
+                }
+                $added[] = $file->get_filename();
             }
         }
 
@@ -189,6 +208,12 @@ class upload extends base {
             $message = get_string('manage:upload:video:added', 'mod_videolesson');
             $message .= \html_writer::alist($added, null, 'ul');
             \core\notification::add($message, \core\notification::SUCCESS);
+        }
+
+        if ($retry) {
+            $message = get_string('manage:upload:video:retry', 'mod_videolesson');
+            $message .= \html_writer::alist($retry, null, 'ul');
+            \core\notification::add($message, \core\notification::WARNING);
         }
 
         if ($exists) {

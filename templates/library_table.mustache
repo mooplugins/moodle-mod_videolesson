@@ -130,7 +130,23 @@
                         <span class="videolesson-card-check-ui" aria-hidden="true"></span>
                     </label>
                     {{#showstatus}}
-                    <span class="badge badge-{{statusbadge}} videolesson-card-status">{{status}}</span>
+                    <span class="videolesson-card-status">
+                        <span class="badge badge-{{statusbadge}}">{{status}}</span>
+                        {{#uploaderrormessage}}
+                        <span
+                            class="videolesson-upload-error"
+                            data-toggle="tooltip"
+                            data-bs-toggle="tooltip"
+                            data-placement="top"
+                            data-bs-placement="top"
+                            data-container="body"
+                            data-bs-container="body"
+                            title="{{uploaderrormessage}}"
+                            tabindex="0"
+                        ><i class="icon fa fa-question-circle text-danger" aria-hidden="true"></i>
+                        </span>
+                        {{/uploaderrormessage}}
+                    </span>
                     {{/showstatus}}
                     {{#durationlabel}}
                     <span class="videolesson-card-duration">{{durationlabel}}</span>
@@ -323,6 +339,20 @@
                         <td>
                             {{#status}}
                                 <span class="badge badge-{{statusbadge}}">{{status}}</span>
+                                {{#uploaderrormessage}}
+                                <span
+                                    class="videolesson-upload-error ml-1"
+                                    data-toggle="tooltip"
+                                    data-bs-toggle="tooltip"
+                                    data-placement="left"
+                                    data-bs-placement="left"
+                                    data-container="body"
+                                    data-bs-container="body"
+                                    title="{{uploaderrormessage}}"
+                                    tabindex="0"
+                                ><i class="icon fa fa-question-circle text-danger" aria-hidden="true"></i>
+                                </span>
+                                {{/uploaderrormessage}}
                             {{/status}}
                         </td>
                         {{/is_bbb_folder}}
@@ -333,6 +363,20 @@
                         <td>
                             {{#status}}
                                 <span class="badge badge-{{statusbadge}}">{{status}}</span>
+                                {{#uploaderrormessage}}
+                                <span
+                                    class="videolesson-upload-error ml-1"
+                                    data-toggle="tooltip"
+                                    data-bs-toggle="tooltip"
+                                    data-placement="left"
+                                    data-bs-placement="left"
+                                    data-container="body"
+                                    data-bs-container="body"
+                                    title="{{uploaderrormessage}}"
+                                    tabindex="0"
+                                ><i class="icon fa fa-question-circle text-danger" aria-hidden="true"></i>
+                                </span>
+                                {{/uploaderrormessage}}
                             {{/status}}
                         </td>
                         {{/is_bbb_folder}}

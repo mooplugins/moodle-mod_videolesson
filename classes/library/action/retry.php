@@ -91,6 +91,7 @@ class retry extends base {
 
         if ($conversionrecord) {
             $conversionrecord->uploaded = $classconversion::CONVERSION_ACCEPTED;
+            $classconversion::clear_message($conversionrecord, $classconversion::MESSAGE_UPLOAD);
             $DB->update_record('videolesson_conv', $conversionrecord);
         }
 
@@ -98,7 +99,7 @@ class retry extends base {
             $viewurl,
             get_string('retry:scheduled', 'mod_videolesson'),
             null,
-            \core\output\notification::NOTIFY_SUCCESSf
+            \core\output\notification::NOTIFY_SUCCESS
         );
     }
 }
