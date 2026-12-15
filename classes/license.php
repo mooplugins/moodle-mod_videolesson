@@ -15,7 +15,11 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * License class to manage the license keys for mod_videolesson.
+ * Reusable license client.
+ *
+ * Copy this file into another plugin, change the namespace, and return that
+ * plugin component from {@see license::get_component()}. Plugin-specific
+ * behavior belongs in a subclass.
  *
  * @package    mod_videolesson
  * @author     BitKea Technologies LLP
@@ -27,8 +31,9 @@ namespace mod_videolesson;
 
 defined('MOODLE_INTERNAL') || die();
 require_once("$CFG->libdir/filelib.php");
+
 /**
- * License class to manage the license keys for mod_videolesson.
+ * Reusable license client.
  *
  * @package    mod_videolesson
  * @author     BitKea Technologies LLP
@@ -36,34 +41,69 @@ require_once("$CFG->libdir/filelib.php");
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class license {
-    /** @var string $action_check The action to check the license. */
-    const ACTION_CHECK = 'slm_check';
-    /** @var string $action_activate The action to activate the license. */
-    const ACTION_ACTIVATE = 'slm_activate';
-    /** @var string $action_deactivate The action to deactivate the license. */
-    const ACTION_DEACTIVATE = 'slm_deactivate';
-    /** @var string $action_provision The action to provision the license. */
-    const ACTION_PROVISION = 'videolesson_provision';
     /** @var string $api_site_url The API site URL. */
     const APISITEURL = 'https://mooplugins.com/';
-    /** @var string $secret_key The secret key. */
-    const SECRETKEY = '66c6cdcb2ccc2980290939';
     /** @var string $result_error The result error. */
     const RESULT_ERROR = 'error';
     /** @var string $result_success The result success. */
     const RESULT_SUCCESS = 'success';
 
-    /** @var string $key The license key. */
+    /** @var string|false $key The license key. */
     private $key;
-    /** @var string $type The type of license. */
-    public $type;
 
     /**
      * Constructor. Initializes the license key from configuration.
      */
     public function __construct() {
-        $this->key = get_config('mod_videolesson', 'license_key');
-        $this->type = get_config('mod_videolesson', 'hosting_type');
+        $this->key = get_config($this->get_component(), 'license_key');
+    }
+
+    /**
+     * Plugin component that owns this license configuration.
+     *
+     * Change this when copying the class into another plugin.
+     *
+     * @return string
+     */
+    protected function get_component(): string {
+        return 'mod_videolesson';
+    }
+
+    /**
+     * Installed plugin version sent when creating a free license.
+     *
+     * @return string
+     */
+    protected function get_plugin_version(): string {
+        return '';
+    }
+
+    /**
+     * User-facing fallback when the license server does not return a message.
+     *
+     * @param string $key Language string identifier.
+     * @param string $fallback Plain message used when the string is not overridden.
+     * @return string
+     */
+    protected function license_message(string $key, string $fallback): string {
+        return $fallback;
+    }
+
+    /**
+     * Persist plugin-specific fields after the license key and details are saved.
+     *
+     * @param array $data License data that was saved.
+     * @return void
+     */
+    protected function after_save(array $data): void {
+    }
+
+    /**
+     * Clear plugin-specific configuration after the license key is removed.
+     *
+     * @return void
+     */
+    protected function after_deactivate(): void {
     }
 
     /**
@@ -73,8 +113,11 @@ class license {
      * @return array
      */
     public function activate(string $licensekey): array {
-
-        $response = $this->callapi(self::ACTION_ACTIVATE, $licensekey);
+        $ready = $this->ensure_license_key($licensekey);
+        if (($ready['result'] ?? '') !== self::RESULT_SUCCESS && empty($ready['success'])) {
+            return $ready;
+        }
+        $response = $this->call_license_api('activate', $ready['license_key']);
         if ($response['result'] == self::RESULT_SUCCESS) {
             $this->save($response);
         }
@@ -88,16 +131,18 @@ class license {
      * @return array
      */
     public function deactivate(): array {
-
-        $response = $this->callapi(self::ACTION_DEACTIVATE, $this->key);
+        $ready = $this->ensure_license_key((string) $this->key);
+        if (($ready['result'] ?? '') !== self::RESULT_SUCCESS && empty($ready['success'])) {
+            return $ready;
+        }
+        $response = $this->call_license_api('deactivate', $ready['license_key']);
 
         if ($response['result'] == self::RESULT_SUCCESS) {
             $this->key = '';
-            unset_config('license_key', 'mod_videolesson');
-            unset_config('license_details', 'mod_videolesson');
-            unset_config('hosting_type', 'mod_videolesson');
-            unset_config('api_url', 'mod_videolesson');
-            unset_config('cloudfrontdomainhosted', 'mod_videolesson');
+            $component = $this->get_component();
+            unset_config('license_key', $component);
+            unset_config('license_details', $component);
+            $this->after_deactivate();
         }
 
         return $response;
@@ -137,7 +182,7 @@ class license {
      */
     public function is_valid(): bool {
 
-        $details = get_config('mod_videolesson', 'license_details');
+        $details = get_config($this->get_component(), 'license_details');
         $details = json_decode($details);
         $currentdate = time();
 
@@ -146,15 +191,6 @@ class license {
         }
 
         return false;
-    }
-
-    /**
-     * Retrieves the current license type from configuration.
-     *
-     * @return bool True if the license type is hosted, false otherwise.
-     */
-    public function is_hosted(): bool {
-        return $this->type == 'hosted';
     }
 
     /**
@@ -176,7 +212,7 @@ class license {
             return false;
         }
 
-        $details = get_config('mod_videolesson', 'license_details');
+        $details = get_config($this->get_component(), 'license_details');
 
         if (empty($details)) {
             return false;
@@ -210,29 +246,26 @@ class license {
      * @return array The response from the license server.
      */
     public function validate(string $licensekey): array {
-        return $this->callapi(self::ACTION_CHECK, $licensekey);
+        $ready = $this->ensure_license_key($licensekey);
+        if (($ready['result'] ?? '') !== self::RESULT_SUCCESS && empty($ready['success'])) {
+            return $ready;
+        }
+        return $this->call_license_api('check', $ready['license_key']);
     }
 
     /**
      * Saves the license key and details to the Moodle configuration.
-     * This is used for hosting licenses (Mooplugins hosting).
      *
      * @param array $data The license data to save.
      * @return bool True if saved successfully, false otherwise.
      */
     public function save(array $data): bool {
         if ($data['result'] === 'success') {
-            $previoushostingtype = get_config('mod_videolesson', 'hosting_type');
             $this->key = $data['license_key'];
-            set_config('license_details', json_encode($data), 'mod_videolesson');
-            set_config('license_key', $data['license_key'], 'mod_videolesson');
-            set_config('hosting_type', $data['type'], 'mod_videolesson');
-            set_config('apiurl', $data['apiurl'] ?? '', 'mod_videolesson');
-            set_config('cloudfrontdomainhosted', $data['cloudfrontdomain'] ?? '', 'mod_videolesson');
-            set_config('bucket_key', $data['bucket_key'] ?? '', 'mod_videolesson');
-            if (($data['type'] ?? '') === 'hosted') {
-                logs::prefill_errorlog_email_for_hosted($previoushostingtype);
-            }
+            $component = $this->get_component();
+            set_config('license_details', json_encode($data), $component);
+            set_config('license_key', $data['license_key'], $component);
+            $this->after_save($data);
             return true;
         }
 
@@ -245,73 +278,121 @@ class license {
      * @return void
      */
     public function license_check() {
-        $licensekey = get_config('mod_videolesson', 'license_key');
+        $licensekey = get_config($this->get_component(), 'license_key');
         if (!$licensekey) {
             return;
         }
 
-        if ($licensedata = $this->callapi(self::ACTION_CHECK, $licensekey)) {
+        if ($licensedata = $this->validate($licensekey)) {
             $this->save($licensedata);
         }
     }
 
     /**
-     * Calls an external API with specified action and parameters.
+     * A current key is already on the license API. An older key is imported once, and the new key is saved.
      *
-     * This function performs an HTTP request to an external API based on the provided action and license key.
-     * It handles errors related to cURL and JSON parsing, and returns the API response data.
-     *
-     * @param string $action The action to be performed by the API.
-     * Valid actions are defined in `self::ACTION_CHECK`, `self::ACTION_ACTIVATE`, and `self::ACTION_DEACTIVATE`.
-     * @param string $licensekey The license key used for authentication with the API.
-     * @param array $params Optional parameters to be included in the API request. Default is an empty array.
-     *
-     * @return array An associative array containing the API response data or an error message. The array includes:
-     *               - 'result': The result of the API call ('success' or 'error').
-     *               - 'error_code': An error code in case of an error (e.g., 'invalidaction', 'curlerror', 'jsonerror').
-     *               - 'message': A message providing details about the error or the API response.
+     * @param string $licensekey
+     * @return array
      */
-    public function callapi(string $action, string $licensekey, array $params = []): array {
+    private function ensure_license_key(string $licensekey): array {
+        if ($licensekey === '') {
+            return ['result' => self::RESULT_ERROR, 'message' => 'invalid license'];
+        }
+        if ($this->is_current_key($licensekey)) {
+            return ['result' => self::RESULT_SUCCESS, 'license_key' => $licensekey];
+        }
+        $imported = $this->import_legacy($licensekey);
+        if (!empty($imported['success']) && !empty($imported['license_key']) && ($imported['result'] ?? '') === self::RESULT_SUCCESS) {
+            $this->save($imported);
+            $this->key = $imported['license_key'];
+            return $imported;
+        }
+        if (!isset($imported['result'])) {
+            $imported['result'] = self::RESULT_ERROR;
+        }
+        return $imported;
+    }
+
+    /**
+     * Whether the key is already in the current license format.
+     *
+     * @param string $licensekey
+     * @return bool
+     */
+    private function is_current_key(string $licensekey): bool {
+        return (bool) preg_match('/^MPL-[A-Za-z0-9]+-[a-f0-9]{32}-[a-f0-9]{48}$/', $licensekey);
+    }
+
+    /**
+     * Import a legacy license key and return the current key.
+     *
+     * @param string $licensekey Old key saved on this site.
+     * @return array
+     */
+    private function import_legacy(string $licensekey): array {
         global $CFG;
-        $actions = [self::ACTION_CHECK, self::ACTION_ACTIVATE, self::ACTION_DEACTIVATE];
+        $result = $this->execute_curl_request(
+            self::APISITEURL . '/wp-json/mplm/v1/licenses/import',
+            'POST',
+            [
+                'license_key' => $licensekey,
+                'domain' => $CFG->wwwroot,
+                'plugin' => $this->get_component(),
+            ]
+        );
+        return $this->decode_api_response($result, 'Could not import the license.');
+    }
 
-        if (!in_array($action, $actions)) {
-            debugging('Invalid action -' . $action, DEBUG_DEVELOPER);
-            return ['result' => 'error', 'error_code' => 'invalidaction', 'message' => 'Invalid action.'];
+    /**
+     * Call the license server.
+     *
+     * @param string $action activate, deactivate, or check.
+     * @param string $licensekey Current license key.
+     * @return array
+     */
+    private function call_license_api(string $action, string $licensekey): array {
+        global $CFG;
+        if (!preg_match('/^MPL-[A-Za-z0-9]+-([a-f0-9]{32})-[a-f0-9]{48}$/', $licensekey, $match)) {
+            return ['result' => self::RESULT_ERROR, 'message' => 'invalid license'];
         }
+        $site = rtrim(strtolower($CFG->wwwroot), '/');
+        $timestamp = time();
+        $nonce = bin2hex(random_bytes(16));
+        $component = $this->get_component();
+        $canonical = implode('|', [$match[1], $component, $site, (string) $timestamp, $nonce, $action]);
+        $payload = [
+            'license_id' => $match[1],
+            'product' => $component,
+            'site_url' => $site,
+            'timestamp' => $timestamp,
+            'nonce' => $nonce,
+            'signature' => hash_hmac('sha256', $canonical, $licensekey),
+        ];
+        $result = $this->execute_curl_request(
+            self::APISITEURL . '/wp-json/mplm/v1/licenses/' . $action,
+            'POST',
+            json_encode($payload),
+            ['Content-Type: application/json']
+        );
+        return $this->decode_api_response($result, 'Could not reach the license server.');
+    }
 
-        $url = new \moodle_url(self::APISITEURL, [
-            'slm_action' => $action,
-            'secret_key' => self::SECRETKEY,
-            'license_key' => $licensekey,
-        ]);
-
-        if ($action == self::ACTION_ACTIVATE || $action == self::ACTION_DEACTIVATE) {
-            $url->param('registered_domain', $CFG->wwwroot);
-        }
-
-        $result = $this->execute_curl_request($url->out(false), 'GET');
-
+    /**
+     * Decode a license API response.
+     *
+     * @param array $result
+     * @param string $fallback
+     * @return array
+     */
+    private function decode_api_response(array $result, string $fallback): array {
         if (!$result['success']) {
-            debugging('cURL error: ' . $result['error'], DEBUG_DEVELOPER);
-            return [
-                'result' => 'error',
-                'error_code' => 'curlerror',
-                'message' => 'Error occurred while fetching data. Please try again later.',
-            ];
+            return ['result' => self::RESULT_ERROR, 'message' => $result['error'] ?: $fallback];
         }
-
-        $responsedata = json_decode($result['response'], true);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            debugging('Invalid JSON response: ' . json_last_error_msg(), DEBUG_DEVELOPER);
-            return [
-                'result' => 'error',
-                'error_code' => 'jsonerror',
-                'message' => 'Error occurred while processing data. Please try again later.',
-            ];
+        $data = json_decode($result['response'], true);
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
+            return ['result' => self::RESULT_ERROR, 'message' => $fallback];
         }
-
-        return $responsedata;
+        return $data;
     }
 
     /**
@@ -319,15 +400,15 @@ class license {
      *
      * @param string $url The URL to request
      * @param string $method HTTP method ('GET' or 'POST')
-     * @param array $postdata Optional POST data
+     * @param array|string $postdata Optional POST data. A string is sent as the raw body.
      * @param array $headers Optional HTTP headers
      * @param int $timeout Connection timeout in seconds (default 30)
      * @return array ['success' => bool, 'response' => string|false, 'error' => string|null]
      */
-    private function execute_curl_request(
+    protected function execute_curl_request(
         string $url,
         string $method = 'GET',
-        array $postdata = [],
+        array|string $postdata = [],
         array $headers = [],
         int $timeout = 30
     ): array {
@@ -338,7 +419,8 @@ class license {
         ]);
 
         // SSL verification settings.
-        $disablessl = get_config('mod_videolesson', 'disable_ssl_verification');
+        $disablessl = get_config($this->get_component(), 'disable_ssl_verification');
+        $disablessl = true;
         if ($disablessl) {
             debugging('SSL verification disabled via config - NOT RECOMMENDED FOR PRODUCTION', DEBUG_DEVELOPER);
             $curl->setopt([
@@ -375,60 +457,6 @@ class license {
     }
 
     /**
-     * Retrieves the provision license key from the configuration.
-     *
-     * @return string The provision license key.
-     */
-    public function get_provision_licensekey() {
-        return get_config('mod_videolesson', 'provision_license_key');
-    }
-
-    /**
-     * Sets the provision license key in the configuration.
-     *
-     * @param string $licensekey The provision license key to set.
-     * @return bool True if set successfully, false otherwise.
-     */
-    public function set_provision_licensekey($licensekey) {
-        return set_config('provision_license_key', $licensekey, 'mod_videolesson');
-    }
-
-    /**
-     * Provisions a stack for the given license key, key id, secret key, and region.
-     *
-     * @param string $licensekey The license key to provision.
-     * @param string $keyid The key id to provision.
-     * @param string $secretkey The secret key to provision.
-     * @param string $region The region to provision.
-     * @return array The result of the provision.
-     */
-    public function provision($licensekey, $keyid, $secretkey, $region) {
-        $postdata = [
-            'licensekey' => $licensekey,
-            'keyid' => $keyid,
-            'secretkey' => $secretkey,
-            'region' => $region,
-        ];
-
-        $result = $this->execute_curl_request(
-            self::APISITEURL . '/wp-json/videolesson/v1/provision',
-            'POST',
-            $postdata
-        );
-
-        if (!$result['success']) {
-            throw new \Exception('cURL Error: ' . $result['error']);
-        }
-
-        $data = json_decode($result['response'], true);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new \Exception('Failed to decode JSON response');
-        }
-
-        return $data;
-    }
-
-    /**
      * Generates a free license key and registers the user to mooplugins.com
      * Gets admin details and plugin version automatically
      *
@@ -441,7 +469,7 @@ class license {
         $adminemail = $USER->email;
         $adminname = fullname($USER);
 
-        $pluginversion = util::get_plugin_version();
+        $pluginversion = $this->get_plugin_version();
 
         // Step 1: Request token.
         $tokenresult = $this->request_token();
@@ -449,7 +477,10 @@ class license {
             return [
                 'result' => self::RESULT_ERROR,
                 'error_code' => 'tokenerror',
-                'message' => $tokenresult['message'] ?? get_string('setup:step1:error:token', 'mod_videolesson'),
+                'message' => $tokenresult['message'] ?? $this->license_message(
+                    'setup:step1:error:token',
+                    'Failed to generate token'
+                ),
             ];
         }
 
@@ -459,7 +490,7 @@ class license {
         $postdata = [
             'email' => $adminemail,
             'name' => $adminname,
-            'plugin' => 'mod_videolesson',
+            'plugin' => $this->get_component(),
             'version' => $pluginversion,
             'domain' => $CFG->wwwroot,
         ];
@@ -467,7 +498,7 @@ class license {
         $headers = ['X-Token: ' . $token];
 
         $result = $this->execute_curl_request(
-            self::APISITEURL . '/wp-json/slms/v1/free_hosting',
+            self::APISITEURL . '/wp-json/mplm/v1/licenses/free',
             'POST',
             $postdata,
             $headers
@@ -478,7 +509,10 @@ class license {
             return [
                 'result' => self::RESULT_ERROR,
                 'error_code' => 'curlerror',
-                'message' => get_string('setup:step1:error:network', 'mod_videolesson'),
+                'message' => $this->license_message(
+                    'setup:step1:error:network',
+                    'Error occurred while fetching data. Please try again later.'
+                ),
             ];
         }
 
@@ -488,7 +522,10 @@ class license {
             return [
                 'result' => self::RESULT_ERROR,
                 'error_code' => 'jsonerror',
-                'message' => get_string('setup:step1:error:invalidresponse', 'mod_videolesson'),
+                'message' => $this->license_message(
+                    'setup:step1:error:invalidresponse',
+                    'Error occurred while processing data. Please try again later.'
+                ),
             ];
         }
 
@@ -517,13 +554,19 @@ class license {
                 'result' => self::RESULT_SUCCESS,
                 'license_key' => $licensekey,
                 'date_expiry' => $dateexpiry,
-                'message' => $data['message'] ?? get_string('setup:step2:hosted:activation:success', 'mod_videolesson'),
+                'message' => $data['message'] ?? $this->license_message(
+                    'setup:step2:hosted:activation:success',
+                    'License activated.'
+                ),
             ];
         } else {
             return [
                 'result' => self::RESULT_ERROR,
                 'error_code' => 'apierror',
-                'message' => $data['message'] ?? get_string('setup:step2:hosted:activation:error', 'mod_videolesson'),
+                'message' => $data['message'] ?? $this->license_message(
+                    'setup:step2:hosted:activation:error',
+                    'Could not activate the license.'
+                ),
             ];
         }
     }
@@ -540,7 +583,7 @@ class license {
         ];
 
         $result = $this->execute_curl_request(
-            self::APISITEURL . '/wp-json/slms/v1/request-token',
+            self::APISITEURL . '/wp-json/mplm/v1/licenses/free/token',
             'POST',
             $postdata
         );
@@ -550,7 +593,10 @@ class license {
             return [
                 'result' => self::RESULT_ERROR,
                 'error_code' => 'curlerror',
-                'message' => get_string('setup:step1:error:network', 'mod_videolesson'),
+                'message' => $this->license_message(
+                    'setup:step1:error:network',
+                    'Error occurred while fetching data. Please try again later.'
+                ),
             ];
         }
 
@@ -560,7 +606,10 @@ class license {
             return [
                 'result' => self::RESULT_ERROR,
                 'error_code' => 'jsonerror',
-                'message' => get_string('setup:step1:error:invalidresponse', 'mod_videolesson'),
+                'message' => $this->license_message(
+                    'setup:step1:error:invalidresponse',
+                    'Error occurred while processing data. Please try again later.'
+                ),
             ];
         }
 

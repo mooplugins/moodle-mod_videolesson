@@ -49,7 +49,7 @@ class daily_task extends \core\task\scheduled_task {
     public function execute() {
         mtrace("Daily task executed at 1 AM.");
 
-        $license = new \mod_videolesson\license();
+        $license = new \mod_videolesson\videolesson_license();
         $licensedata = $license->validate($license->get_key());
         $license->save($licensedata);
 

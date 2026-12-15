@@ -70,13 +70,23 @@ class videosource {
      * @param bool $all Get all videos regardless of upload status
      * @param bool $includemissing Include missing videos
      * @param int|null $folderid Filter by folder ID (null for all, 0 for uncategorized)
+     * @param bool $checkbucket Compare each video with the bucket listing. When false, return library records only.
      * @return array List of video items.
      */
-    public function get_items($selected = null, $all = false, $includemissing = true, $folderid = null): array {
+    public function get_items(
+        $selected = null,
+        $all = false,
+        $includemissing = true,
+        $folderid = null,
+        bool $checkbucket = true
+    ): array {
         global $DB;
         $classconversion = new \mod_videolesson\conversion();
-        $awshandler = new \mod_videolesson\aws_handler('output');
-        $prefixes = array_flip($awshandler->list_all_prefixes_array());
+        $prefixes = [];
+        if ($checkbucket) {
+            $awshandler = new \mod_videolesson\aws_handler('output');
+            $prefixes = array_flip($awshandler->list_all_prefixes_array());
+        }
 
         // Build SQL with optional folder filter.
         $params = [];
@@ -157,7 +167,7 @@ class videosource {
 
             // In missing bucket, only those finished ,
             // Not found and error included in the check, in progress and accepted might not yet in the prefixes list.
-            $inbucket = isset($prefixes[$contenthash]);
+            $inbucket = !$checkbucket || isset($prefixes[$contenthash]);
 
             $statuses = [
                 $classconversion::CONVERSION_FINISHED,

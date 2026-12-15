@@ -2,6 +2,15 @@
 
 All notable changes to the Video Lesson Activity plugin are documented here.
 
+## 1.0.8 - 2026-12-14
+
+### Added
+
+- Upgrading the plugin migrates a saved license to MooPlugins License
+  Manager. A site with no license is left unchanged. If the license server
+  cannot be reached, the upgrade still finishes and the old key stays in
+  place for a later check.
+
 ## 1.0.7 - 2026-12-10
 
 ### Added

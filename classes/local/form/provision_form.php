@@ -101,7 +101,7 @@ class provision_form extends \moodleform {
      */
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);
-        $license = new \mod_videolesson\license();
+        $license = new \mod_videolesson\videolesson_license();
         $result = $license->provision(
             $data['licensekey'],
             $data['provisionkey'],
