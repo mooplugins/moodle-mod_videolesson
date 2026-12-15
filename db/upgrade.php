@@ -78,5 +78,18 @@ function xmldb_videolesson_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026121000, 'videolesson');
     }
 
+    if ($oldversion < 2026121600) {
+        $licensekey = get_config('mod_videolesson', 'license_key');
+        if ($licensekey) {
+            try {
+                $license = new \mod_videolesson\videolesson_license();
+                $license->license_check();
+            } catch (\Throwable $e) {
+                mtrace('mod_videolesson: license migration skipped: ' . $e->getMessage());
+            }
+        }
+        upgrade_mod_savepoint(true, 2026121600, 'videolesson');
+    }
+
     return true;
 }
