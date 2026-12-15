@@ -302,7 +302,8 @@ class license {
             return ['result' => self::RESULT_SUCCESS, 'license_key' => $licensekey];
         }
         $imported = $this->import_legacy($licensekey);
-        if (!empty($imported['success']) && !empty($imported['license_key']) && ($imported['result'] ?? '') === self::RESULT_SUCCESS) {
+        if (!empty($imported['success']) && !empty($imported['license_key'])
+                && ($imported['result'] ?? '') === self::RESULT_SUCCESS) {
             $this->save($imported);
             $this->key = $imported['license_key'];
             return $imported;
