@@ -185,7 +185,22 @@ class mod_videolesson_mod_form extends moodleform_mod {
         $videos = [];
         if ($hostingtype !== 'none') {
             $videosource = new \mod_videolesson\videosource();
-            $items = $videosource->get_items($selected, false, false);
+            try {
+                $items = $videosource->get_items($selected, false, false);
+            } catch (\Throwable $e) {
+                \core\notification::error(get_string('form:gallery:loaderror', 'mod_videolesson', s($e->getMessage())));
+                // Bucket listing failed. Load the videos already stored in the library.
+                try {
+                    $items = $videosource->get_items($selected, false, false, null, false);
+                } catch (\Throwable $fallback) {
+                    $items = [];
+                    debugging(
+                        'Error listing videos from library: ' . $fallback->getMessage(),
+                        DEBUG_DEVELOPER
+                    );
+                }
+            }
+
             if ($selected && isset($items[$selected])) {
                 $videos[] = $items[$selected];
                 unset($items[$selected]);

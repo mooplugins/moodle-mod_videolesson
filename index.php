@@ -63,7 +63,7 @@ if ($action) {
             $hasexistinglicense = optional_param('has_existing_license', 0, PARAM_INT);
             $existinglicensekey = optional_param('existing_license_key', '', PARAM_TEXT);
 
-            $license = new \mod_videolesson\license();
+            $license = new \mod_videolesson\videolesson_license();
 
             // Check if user wants to use existing license.
             if ($hasexistinglicense && !empty($existinglicensekey)) {
@@ -72,13 +72,14 @@ if ($action) {
 
                 if ($result['result'] === 'success') {
                     // After activation, get full license details including apiurl and cloudfrontdomain.
-                    $licensedata = $license->callapi(\mod_videolesson\license::ACTION_CHECK, $existinglicensekey);
+                    $storedkey = (string) $license->get_key();
+                    $licensedata = $license->validate($storedkey !== '' ? $storedkey : $existinglicensekey);
                     if ($licensedata['result'] === 'success' && !empty($licensedata['license_key'])) {
                         // Ensure type is set to 'hosted' and all required fields are present.
                         $licensedata['type'] = 'hosted';
                         // Ensure license_key is set (CHECK response should have it, but be safe).
                         if (empty($licensedata['license_key'])) {
-                            $licensedata['license_key'] = $existinglicensekey;
+                            $licensedata['license_key'] = $storedkey !== '' ? $storedkey : $existinglicensekey;
                         }
                         // Save full license details (this will update the data saved by activate()).
                         $license->save($licensedata);

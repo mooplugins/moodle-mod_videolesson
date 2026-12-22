@@ -35,7 +35,7 @@ class access {
     /** @var \stdClass Plugin configuration object from get_config('mod_videolesson'). */
     private $config;
 
-    /** @var \mod_videolesson\license License helper for key and hosting checks. */
+    /** @var \mod_videolesson\videolesson_license License helper for key and hosting checks. */
     private $license;
 
     /** @var bool True if a license key is stored. */
@@ -57,7 +57,7 @@ class access {
     public function __construct() {
         $this->config = get_config('mod_videolesson');
         $this->hasconfig = $this->is_config_set();
-        $this->license = new \mod_videolesson\license();
+        $this->license = new \mod_videolesson\videolesson_license();
         $this->haslicense = $this->license->has_license();
         $this->hasvalidlicense = $this->license->is_valid();
         $this->ishosted = $this->license->is_hosted();

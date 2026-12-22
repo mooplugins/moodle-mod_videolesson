@@ -58,7 +58,7 @@ class admin_setting_moopluginlicense extends \admin_setting_configtext {
         $hostingtype = optional_param('s_mod_videolesson_hosting_type', '', PARAM_ALPHAEXT);
         $usefreehosting = (bool) optional_param('s_mod_videolesson_use_free_hosting', 0, PARAM_BOOL);
         $hasexistinglicense = !empty(get_config('mod_videolesson', 'license_key'));
-        $license = new \mod_videolesson\license();
+        $license = new \mod_videolesson\videolesson_license();
 
         // Check if the hosting type is set to 'hosted' (via POST data).
         if ($hostingtype === 'hosted') {
@@ -106,7 +106,7 @@ class admin_setting_moopluginlicense extends \admin_setting_configtext {
                 return get_string('settings:aws:usefreehosting_blocked', 'mod_videolesson');
             }
 
-            $license = new \mod_videolesson\license();
+            $license = new \mod_videolesson\videolesson_license();
             $result = $license->generate_free_license();
             if (($result['result'] ?? 'error') === 'error') {
                 $msg = get_string('setup:step2:hosted:activation:error', 'mod_videolesson');

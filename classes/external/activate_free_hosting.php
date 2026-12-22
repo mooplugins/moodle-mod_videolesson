@@ -63,7 +63,7 @@ class activate_free_hosting extends external_api {
         self::validate_context($context);
         require_capability('moodle/site:config', $context);
 
-        $license = new \mod_videolesson\license();
+        $license = new \mod_videolesson\videolesson_license();
         $result = $license->generate_free_license();
 
         if ($result['result'] === 'success') {

@@ -28,7 +28,7 @@ $context = context_system::instance();
 require_login();
 require_capability('moodle/site:config', $context);
 
-$license = new \mod_videolesson\license();
+$license = new \mod_videolesson\videolesson_license();
 
 $url = new moodle_url('/mod/videolesson/provision.php');
 $PAGE->set_url($url);
